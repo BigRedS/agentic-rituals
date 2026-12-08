@@ -4,6 +4,8 @@ One of the first places I turned to when we started talking about 'agentic workf
 
 Somewhere along the way these became called 'rituals' and they're the sort of thing I do routinely - combing instant messages, mailboxes, call transcripts for action items.
 
+There's a write-up of how I got here on [my site](https://avi.st/agentic-rituals/), this readme is a more in-depth description of where I got to; what is in this repo.
+
 The actual, specific skills I used were quite employer- and employee-specific - Salesforce accounts, Slack user IDs, our internal and public APIs and CLIs etc.
 
 What this repo provides, then, is a generic starting-point and also a reminder for me if/when I want to set this up again.
