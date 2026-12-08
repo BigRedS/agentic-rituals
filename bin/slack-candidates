@@ -23,7 +23,10 @@
 # would look like "nothing open", and the skill would drop real items as done.
 #
 # How "replied" is decided:
-#   - DMs and group DMs: any later message in the conversation.
+#   - DMs and group DMs: any later top-level message in the conversation, plus
+#     any later message in the matched message's thread, or in the thread
+#     under it if it is a top-level message (Slack keeps thread replies out of
+#     the conversation history).
 #   - Channels: any later message in the thread of the matched message. A
 #     top-level channel message is its own thread root, so replies to it count
 #     and unrelated chatter in the channel does not.
@@ -112,11 +115,17 @@ thread_of() { jq -r '.permalink | capture("thread_ts=(?<t>[0-9.]+)").t // empty'
 surround() {
     local channel=$1 ts=$2 thread=$3 is_dm=$4
     if [ "$is_dm" = true ]; then
-        local b a
+        local b a r
         b=$(slack conversations.history "channel=$channel" "latest=$ts" inclusive=true limit=6)
         a=$(slack conversations.history "channel=$channel" "oldest=$ts" inclusive=false limit=50)
-        jq -n --argjson b "$b" --argjson a "$a" \
-            '{before: ($b.messages | reverse), after: ($a.messages | reverse)}'
+        # Thread replies never appear in conversations.history, so also read the
+        # thread. A thread root's permalink has no thread_ts, so fall back to the
+        # message itself as the root, as for channels. Either kind of later
+        # message means the conversation moved on; unique_by also sorts oldest-first.
+        r=$(slack conversations.replies "channel=$channel" "ts=${thread:-$ts}" limit=200)
+        jq -n --arg ts "$ts" --argjson b "$b" --argjson a "$a" --argjson r "$r" '
+            {before: ($b.messages | reverse),
+             after: (($a.messages + $r.messages) | map(select((.ts|tonumber) > ($ts|tonumber))) | unique_by(.ts))}'
     else
         slack conversations.replies "channel=$channel" "ts=${thread:-$ts}" limit=200 |
             jq --arg ts "$ts" '.messages as $m | {
