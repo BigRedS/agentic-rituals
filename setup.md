@@ -73,3 +73,7 @@ expired.
 You can optionally list bot and alert channel names, one per line, in
 `~/.config/agentic-rituals/slack-exclude` to have the fetcher script ignore them.
 
+Slack names a DM channel after the other person's user ID, so a bot that DMs you (Calendly,
+Google Drive, an internal assistant) is excluded by listing its user ID (`U0…`), not its display
+name. The IDs show up as the `channel_name` of those candidates in the fetcher's output.
+
