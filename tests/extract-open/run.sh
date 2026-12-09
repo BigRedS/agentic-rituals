@@ -28,6 +28,10 @@ cat > "$fixture" <<MD
   - **action** · Steve · from 2026-10-10 Acme sync
   <!-- gong:5802802678030503927:9f2e -->
 
+- [ ] Run the enablement session
+  - **commitment** · Lars · from notes
+  <!-- notes:acme:3621 -->
+
 ## uncategorised
 
 - [ ] Write up the archive-tier findings
@@ -48,13 +52,15 @@ fail=0
 check() {  # <description> <jq expression that must print true>
     if [[ $(jq -r "$2" <<<"$out") == true ]]; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi
 }
-check "ticked and anchorless items are left out" 'length == 4'
+check "ticked and anchorless items are left out" 'length == 5'
 check "Slack item inside the window is not carried when absent" \
     '[.[] | select(.anchor | startswith("slack:C0123"))][0].carry_if_absent == false'
 check "Slack item past the window is carried" \
     '[.[] | select(.anchor | startswith("slack:D0456"))][0].carry_if_absent == true'
 check "meeting action is always carried" \
     '[.[] | select(.source == "zoom")][0].carry_if_absent == true'
+check "notes item is not carried when absent" \
+    '[.[] | select(.source == "notes")][0].carry_if_absent == false'
 check "manual anchor is always carried" \
     '[.[] | select(.source == "manual")][0].carry_if_absent == true'
 check "section is the customer heading" \

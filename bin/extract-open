@@ -19,8 +19,11 @@
 #   - carry_if_absent  whether to keep it when today's fetch doesn't return it.
 #       Slack items still inside the window are false: the fetcher would have
 #       returned them if they were still open, so absence means someone
-#       replied. Older Slack items, and every meeting action (Gong/Zoom next
-#       steps never close on their own), are true — only a tick removes them.
+#       replied. Notes items are false too: notes-commitments reads
+#       notes.md, which the sweep rebuilds, so a commitment missing from it
+#       was done or dropped. Older Slack items, and every meeting action
+#       (Gong/Zoom next steps never close on their own), are true — only a
+#       tick removes them.
 # Empty array `[]` if the file is missing. Never fails on a missing file.
 
 set -euo pipefail
@@ -68,5 +71,6 @@ awk '
         | .carry_if_absent = (
             if .source == "slack"
             then ($a[2] | split(".")[0] | tonumber) < ($now - $days * 86400)
+            elif .source == "notes" then false
             else true end))
 '

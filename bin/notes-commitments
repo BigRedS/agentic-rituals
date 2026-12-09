@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# notes-commitments — collect the user's open commitments from the
+# `## Commitments` table of each customer's notes.md, as JSON, for open-items.
+#
+# customer-context finds most of the user's commitments in calls, captured
+# email and handover docs, which open-items never reads, and keeps them in
+# notes.md marked **(yours)**. This script is how they reach the to-do list
+# without open-items re-reading those sources. notes.md is rebuilt on every
+# sweep, so a commitment missing from it has been done or dropped.
+#
+# Usage:  bin/notes-commitments [<customers-dir>]
+#   Default: $CUSTOMERS_DIR, else ~/notes/customers
+#
+# Output: {collected_at, root, items: [{account, what, who, to_whom, when,
+#   status, link, anchor}]}
+#   - kept: table rows marked (yours…), whose Status doesn't start with
+#     "Done" or "Probably done"
+#   - anchor: notes:<account>:<first 4 hex of sha1 of the normalised What>.
+#     Normalising drops links (citation text changes when the sweep re-cites
+#     a row), markup and the (yours) marker, so a tick survives re-citing;
+#     rewording the commitment itself changes the anchor.
+#   - link: the first URL in the row, if any
+# A customer with no notes.md, or no Commitments table, contributes nothing.
+
+set -euo pipefail
+
+ROOT="${1:-${CUSTOMERS_DIR:-$HOME/notes/customers}}"
+collected_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+rows() {
+    # rows <account> <notes.md>: one US-separated record per kept row.
+    awk -v account="$1" '
+        /^## / { in_section = ($0 ~ /^## Commitments[[:space:]]*$/); next }
+        !in_section || !/^\|/ { next }
+        /^\| *What *\|/ || /^\| *-+/ { next }
+        {
+            line = $0
+            sub(/^\| */, "", line); sub(/ *\| *$/, "", line)
+            n = split(line, c, / *\| */)
+            if (n < 5) next
+            if (tolower(c[1] " " c[2]) !~ /\(yours/) next
+            if (tolower(c[5]) ~ /^(\*\*)?(probably )?done/) next
+            link = ""
+            if (match($0, /https?:\/\/[^) ]+/)) link = substr($0, RSTART, RLENGTH)
+            printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\036", account, c[1], c[2], c[3], c[4], c[5], link
+        }
+    ' "$2"
+}
+
+for notes in "$ROOT"/*/notes.md; do
+    [ -f "$notes" ] || continue
+    rows "$(basename "$(dirname "$notes")")" "$notes"
+done | jq -Rs --arg at "$collected_at" --arg root "$ROOT" '
+    def norm: gsub("\\[[^\\]]*\\]\\([^)]*\\)"; "")
+            | gsub("\\((yours)[^)]*\\)"; ""; "i")
+            | ascii_downcase | gsub("[^a-z0-9]+"; " ") | ltrimstr(" ") | rtrimstr(" ");
+    { collected_at: $at, root: $root,
+      items: (split("\u001e")[:-1] | map(split("\u001f") | {
+          account: .[0], what: .[1], who: .[2], to_whom: .[3], when: .[4],
+          status: .[5], link: (if .[6] == "" then null else .[6] end),
+          norm: (.[1] | norm) })) }
+' | {
+    # Anchors need sha1, which jq lacks: hash each normalised What in the shell.
+    json=$(cat)
+    hashes=$(jq -r '.items[].norm' <<<"$json" | while IFS= read -r t; do
+        printf '%s' "$t" | shasum | cut -c1-4
+    done | jq -R . | jq -s .)
+    jq --argjson h "$hashes" '
+        .items |= [to_entries[] | .value + {anchor: "notes:\(.value.account):\($h[.key])"} | del(.norm)]
+    ' <<<"$json"
+}
