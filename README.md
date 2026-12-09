@@ -29,7 +29,8 @@ This is based on three skills, each run at particular times:
 **`open-items`** runs automatically at 06:30 in the morning, in the background. It reads the last 14 days of slack and the last 7 days of recorded meetings, classifies
 each candidate item into one of three categories (someone is blocked on me; I said I'd do something; I asked and nobody answered), tags each with an
 account, and writes `~/notes/open-items.md`. It overwrites the file every run, but ticked items stay ticked and items whose source has aged out of the
-window are carried forward until ticked. It is the only skill of the three that writes anything.
+window are carried forward until ticked. It also picks up the commitments of mine that `customer-context` has found in each customer's notes, so a
+promise made on a call lands on the list too. It is the only skill of the three that writes anything, and it commits what it writes.
 
 I run **`daily-priorities`** when I sit down. It reads the open-items file, the next three
 working days of calendar, and each account's notes, and prints a list ordered
@@ -47,6 +48,11 @@ Really, they're solving different problems - in the morning I'm building my gene
 The daily-priorities output deliberately has nothing to do with scheduling,
 availability, or whether the day is well-structured. It reports state. The
 moment it started advising, I would start arguing with it.
+
+Underneath those, **`customer-context`** keeps a `notes.md` per customer current: it reads every source I can reach (CRM, call recordings,
+chat, tickets, calendar, docs, the usage tool) for each account I hold a role on, rebuilds `notes.md` as the current picture - health, the
+one thing not to get wrong, commitments, next steps, open questions - and adds a few sentences to `pulse.md` saying what changed. It's the
+weekly one, and the one most specific to where I work: how to reach each source lives in a private `references/local-additions.md`.
 
 ## The rules
 
@@ -76,22 +82,24 @@ These are inserted everywhere in comments so they're not rendered in markdown re
 The downside is that hand-added things need a `manual:<something of my choosing>` else they drop out of this handling and disappear.
 Generally, I try to avoid gaining todo items without a call transcript, a slack thread or similar so this isn't a major problem for me.
 
-**Evidence-log and current state are different files.**
-`pulse.md` is appended-to weekly with cited observations and is never rewritten.
-`notes.md` is what is currently true and is continually overwritten.
-A separate skill distils one into the other, behind a watermark (`<!-- notes: distilled through YYYY-MM-DD -->`) so that an observation deliberately left out stays left-out, and also
-so that we have a record of which accounts have and have not been distilled on a given week.
+**Current state and changelog are different files.**
+`notes.md` is what is currently true, and is rebuilt on every sweep.
+`pulse.md` gets a few sentences per sweep about what changed, and is never rewritten.
+I used to keep `pulse.md` as a full evidence log, with a separate skill distilling it into `notes.md` behind my approval and a watermark
+(`<!-- notes: distilled through YYYY-MM-DD -->`). In practice that was a pile of diffs to approve every week; now the sweep writes `notes.md`
+itself and git keeps the old versions.
 
 
 **Projects are not tasks.** A project generates action items but is not itself a task. Projects tend to get directories (which get deleted when they're over, but remain in git history).
 The easy test is whether I could look at a thing as an entry on a todo list, do it, then tick it off, without getting up from my desk. If not, it's a project and needs splitting into tasks.
 
-**Versioning and history is Something Else's Problem**
-All these skills produce are text files, so the easiest way to back it up is a cronned git commit/push; this gets point-in-time restores as well, so is a good way to go through the history of a note.
+**Versioning and history is (mostly) Something Else's Problem**
+All these skills produce are text files, so the easiest way to back it up is git; this gets point-in-time restores as well, so is a good way to go through the history of a note.
 The notes directory is intentionally Obsidian-shaped, which lends itself to Obsidian's own sync, again getting point-in-time restores and history retrieval.
 
-These skills assume that _something else_ is dealing with answering the question of what a given file looked like at some point in the past, and don't attempt to help with that task;
-cronning git or setting up the obsidian sync are left as an exercise for the reader.
+The one concession: skills that write a file commit it, with `bin/notes-commit`, so every run is a restore point. It commits only the paths
+it was given, never my own half-finished edits, and unsigned, because a run at 06:30 can't type a passphrase. Pushing, syncing and answering
+"what did this look like last month" are still left to something else.
 
 ## Conventions
 
@@ -117,7 +125,12 @@ I wish there were a better way to do this, but there doesn't seem to be.
 
 **The overwrite guard.** A scheduled skill needs a blanket write permission on the notes dir hierarchy or it stalls on a prompt at 06:30. A blanket permission
 lets it clobber hand-written files silently.
-The hook in `hooks/` resolves this: new files pass through, writes to existing files get a confirmation prompt.
+The hook in `hooks/overwrite-guard.sh` resolves this for interactive use: new files pass through, writes to existing files get a confirmation prompt.
+A headless run can't answer that prompt, so the scheduled runs instead get a narrow allow-list per job (`bin/run-ritual`) and commit what they write.
+
+**A private copy, with generic work going upstream.** The employer-specific skills and references live in a private copy of this repo, with
+this one as a push-disabled `upstream` remote. A pre-commit hook (`hooks/split-check`) refuses any commit that mixes private and generic
+paths, so every generic commit can be cherry-picked back here as it is; `bin/upstream-candidates` lists them. Details are in `setup.md`.
 
 ## What didn't transfer
 
@@ -125,8 +138,8 @@ The hook in `hooks/` resolves this: new files pass through, writes to existing f
 fetcher contract is in `open-items/SKILL.md` step 2; it is two pre-filtered lists and a timestamp, and writing one against your own Sources
 is probably several minutes in your own Claude.
 
-**Scheduled runs and permissions.** A headless run stops at the first permission prompt, and permission rules match on command text so every script
-has to be invoked by its full path. Doing `cd dir && ../bin/script` causes it to wait on a prompt since you can't add `../bin/script` to the permissions.
+**Customer sources.** `customer-context` is here in its generic shape; how it reaches each source where I work is in a private local-additions
+file. `customer-context/references/local-additions.example.md` lists what yours needs to cover.
 
 **Everything else I ran.** Twenty-odd skills for health checks, usage reports, cardinality investigations and so on. They were the bulk of the
 work and the bulk of the value, and every one of them was product-specific.
@@ -137,9 +150,10 @@ These are all built with the same rules, and broadly the same process - a plan-m
 `setup.md` has the full install and credentials steps, including the Slack token. The short version:
 
 ```
-git clone <this repo> ~/repos/agent-rituals
-cp -r open-items ~/.claude/skills/
-cp bin/extract-done bin/extract-open bin/slack-candidates ~/.claude/skills/bin/
+git clone <this repo> ~/repos/agentic-rituals
+cd ~/repos/agentic-rituals
+bin/link-skills          # skills, bin/ and the notes contract, as symlinks
+bin/install-schedules    # open-items at 06:30 on weekdays (needs a token: see setup.md)
 ```
 
 Or more honestly: read `open-items/SKILL.md`, read the forbidden-shortcuts list, and start your own with a fetcher against whatever your sources are. The scripts and the format will fit.
@@ -149,13 +163,20 @@ Before pushing any fork of this publicly: `bin/scrub-check` with a file of your 
 
 ```
 bin/        extract-done, extract-open    — the two scripts the ritual turns on
+            slack-candidates              — the Slack fetcher
+            notes-commitments             — customer commitments for open-items
+            notes-commit                  — how skills commit what they write
+            run-ritual, install-schedules — unattended runs from launchd
             link-skills, new-skill        — the skills-repo-with-symlinks layout
-            scrub-check                   — what I ran before pushing this
+            scrub-check, upstream-candidates — keeping a public copy clean
 hooks/      overwrite-guard.sh            — "always allow new files, confirm overwrites"
+            split-check                   — no commit mixes private and generic paths
 open-items/ daily-priorities/ end-of-day-wrap-up/
             the three ritual skills, reduced to their generic shape
-examples/   notes-conventions.md          — the per-account file contract
-            AUTHORING.md                  — how the skills were written
+customer-context/                         — the weekly customer sweep
+conventions/notes-AGENTS.md               — the ~/notes contract, linked to ~/notes/AGENTS.md
+launchd/    <job>.plist.template          — schedules
+examples/   AUTHORING.md                  — how the skills were written
             sample/open-items.md          — what the output looks like
-tests/      the regression test for extract-open
+tests/      regression tests for the scripts
 ```
