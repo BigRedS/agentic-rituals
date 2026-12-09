@@ -227,7 +227,25 @@ Open items refresh — <YYYY-MM-DD HH:MM>
 
 ## Output format
 
-See `examples/sample/open-items.md`. Rules:
+The header and footer are fixed: `daily-priorities` parses the `Last run:` line,
+and diffs between runs stay readable.
+
+```
+# Open items — <YYYY-MM-DD HH:MM>
+
+<N> items  ·  <K> owed by me  ·  <F> follow-up  ·  <J> owed to me  ·  <C> commitments  ·  <M> meeting actions
+
+## <account>
+
+- [ ] <task>
+  - **<type>** · <people> · <age or "from notes"> · [<where>](<link>) — <quote or status>
+  <!-- <anchor> -->
+
+---
+Last run: <YYYY-MM-DD HH:MM> <timezone>
+```
+
+A full example is in the repo's `examples/sample/open-items.md`. Rules:
 
 - **The checkbox line is the task itself**, imperative, plus `📅 YYYY-MM-DD`
   only when a date was actually agreed. Type, people, age, link and quote go
