@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# notes-commit — commit the files a skill just wrote under ~/notes, unsigned.
+#
+# Skills that write ~/notes commit their own output, so git is the history of
+# every generated file (old versions of notes.md live only there). They run
+# unattended, where a signing key's passphrase prompt would hang the run, so
+# this turns signing off for its own commit only (`-c commit.gpgsign=false`)
+# and leaves the user's signing config alone for everything else.
+#
+# It commits only the paths it is given, so the user's own uncommitted edits
+# elsewhere in the tree are never swept into a skill's commit.
+#
+# Usage:  bin/notes-commit "<message>" <path>...
+#   Paths are relative to the notes repo, or absolute inside it.
+#   Repo: $NOTES_DIR, else ~/notes
+# Exit 0 with "nothing to commit" when the paths have no changes.
+
+set -euo pipefail
+
+NOTES="${NOTES_DIR:-$HOME/notes}"
+if [ $# -lt 2 ]; then
+    echo "usage: notes-commit \"<message>\" <path>..." >&2
+    exit 2
+fi
+msg="$1"; shift
+
+git -C "$NOTES" add -- "$@"
+if git -C "$NOTES" diff --cached --quiet -- "$@"; then
+    echo "notes-commit: nothing to commit"
+    exit 0
+fi
+git -C "$NOTES" -c commit.gpgsign=false commit --quiet -m "$msg" -- "$@"
+git -C "$NOTES" log -1 --format='notes-commit: %h %s'
