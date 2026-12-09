@@ -122,7 +122,7 @@ The hook in `hooks/` resolves this: new files pass through, writes to existing f
 ## What didn't transfer
 
 **Sources plumbing.** The meeting fetcher and the account resolver were specific to one employer's stack and are not here. `bin/slack-candidates` is a generic Slack fetcher (see `setup.md`). The
-fetcher contract is in `examples/open-items/SKILL.md` step 2; it is two pre-filtered lists and a timestamp, and writing one against your own Sources
+fetcher contract is in `open-items/SKILL.md` step 2; it is two pre-filtered lists and a timestamp, and writing one against your own Sources
 is probably several minutes in your own Claude.
 
 **Scheduled runs and permissions.** A headless run stops at the first permission prompt, and permission rules match on command text so every script
@@ -138,11 +138,11 @@ These are all built with the same rules, and broadly the same process - a plan-m
 
 ```
 git clone <this repo> ~/repos/agent-rituals
-cp -r examples/open-items ~/.claude/skills/
+cp -r open-items ~/.claude/skills/
 cp bin/extract-done bin/extract-open bin/slack-candidates ~/.claude/skills/bin/
 ```
 
-Or more honestly: read `examples/open-items/SKILL.md`, read the forbidden-shortcuts list, and start your own with a fetcher against whatever your sources are. The scripts and the format will fit.
+Or more honestly: read `open-items/SKILL.md`, read the forbidden-shortcuts list, and start your own with a fetcher against whatever your sources are. The scripts and the format will fit.
 
 Before pushing any fork of this publicly: `bin/scrub-check` with a file of your own account slugs and people's names; it's how I stripped this before publication.
 
@@ -152,8 +152,9 @@ bin/        extract-done, extract-open    — the two scripts the ritual turns o
             link-skills, new-skill        — the skills-repo-with-symlinks layout
             scrub-check                   — what I ran before pushing this
 hooks/      overwrite-guard.sh            — "always allow new files, confirm overwrites"
-examples/   the three ritual skills, reduced to their generic shape
-            notes-conventions.md          — the per-account file contract
+open-items/ daily-priorities/ end-of-day-wrap-up/
+            the three ritual skills, reduced to their generic shape
+examples/   notes-conventions.md          — the per-account file contract
             AUTHORING.md                  — how the skills were written
             sample/open-items.md          — what the output looks like
 tests/      the regression test for extract-open

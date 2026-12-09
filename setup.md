@@ -9,7 +9,7 @@ Skills are copied, not linked, so edits in the repo do not reach the installed
 copy unless you copy them back:
 
 ```
-cp -r examples/open-items examples/daily-priorities examples/end-of-day-wrap-up ~/.claude/skills/
+cp -r open-items daily-priorities end-of-day-wrap-up ~/.claude/skills/
 mkdir -p ~/.claude/skills/bin
 cp bin/extract-done bin/extract-open bin/slack-candidates ~/.claude/skills/bin/
 ```
