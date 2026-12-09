@@ -63,7 +63,7 @@ for skill_dir in "$REPO_ROOT"/*/; do
     [ -d "$skill_dir" ] || continue
     name=$(basename "$skill_dir")
     case "$name" in
-        bin|.git|conventions|tests|examples|hooks) continue ;;
+        bin|.git|conventions|tests|examples|hooks|launchd) continue ;;
     esac
     link_one "${skill_dir%/}" "$SKILLS_TARGET/$name"
 done
@@ -73,3 +73,8 @@ done
 echo "Shared bin:"
 link_one "$REPO_ROOT/bin" "$SKILLS_TARGET/bin"
 
+
+# Convention files — one `link_one <src> <dst>` per file. The notes contract is
+# what every skill touching ~/notes follows.
+echo "Conventions:"
+link_one "$REPO_ROOT/conventions/notes-AGENTS.md" "$HOME/notes/AGENTS.md"
