@@ -59,8 +59,9 @@ all wrong:
    other person closing the conversation: an answer ("Nope"), an
    acknowledgement ("all good", "I'll let you know"), an FYI, or a promise
    to come back to the user. Those are skipped. Only a message that asks the
-   user for something becomes `owed-by-me`. Bots go in the fetcher's
-   `slack-exclude` list, not through classification.
+   user for something, or tells them something is waiting for them, becomes
+   `owed-by-me`. Bots go in the fetcher's `slack-exclude` list, not through
+   classification.
 
 Keep this list. Every entry is something the model actually did; the list is
 the cheapest fix for each.
@@ -135,8 +136,13 @@ Three categories, or skip:
 - **`owed-by-me`** — someone is blocked on the user. From `inbound_unreplied`:
   any DM where the last message isn't the user's and asks for something or is
   question-shaped; any @mention that asks for something; any thread whose
-  latest inbound is question-shaped. Skip where the user reacted ✅ or 👀.
-  Anchor on the inbound ts.
+  latest inbound is question-shaped. Also any message telling the user that
+  something is waiting for them to collect, accept, sign or act on: a
+  delivered package, a pending invite, a document out for signature, a
+  booking to confirm. The task is that action ("Collect the package from the
+  front desk"). A note that something was done for them ("added you to the
+  repo") is not waiting on them, and is skipped. Skip where the user reacted
+  ✅ or 👀. Anchor on the inbound ts.
 - **`follow-up`** — the user's last message was a holding reply or a
   commitment ("let me check", "I'll send", "on it"). From `outbound_open`.
   Anchor on the user's own ts.
