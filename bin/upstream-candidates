@@ -2,6 +2,9 @@
 # upstream-candidates — list commits since the public repo that touch no
 # private path, i.e. the ones that can be cherry-picked to it as they are.
 #
+# Commits already upstream are matched by content (git --cherry-pick), not
+# SHA, so a commit re-signed or re-applied there drops off this list.
+#
 # Usage:  bin/upstream-candidates [<base>]     (default base: upstream/main)
 # Output: one line per commit, oldest first: "<sha> <subject>". Commits that
 #   touch a private path are listed on stderr as "skip", so nothing is missed
@@ -21,7 +24,7 @@ is_private() {
     return 1
 }
 
-git -C "$root" rev-list --reverse --no-merges "$base..HEAD" | while read -r sha; do
+git -C "$root" rev-list --reverse --no-merges --cherry-pick --right-only "$base...HEAD" | while read -r sha; do
     hit=""
     while IFS= read -r p; do
         if is_private "$p"; then hit="$p"; break; fi
