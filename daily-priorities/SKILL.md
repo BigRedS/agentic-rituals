@@ -44,7 +44,7 @@ touch-point. Age tiebreaks.
    `responseStatus`; a declined meeting is not the user's meeting. Keep
    `needsAction` but flag it.
 4. **Account per meeting.** Title against `## Aliases` in each
-   `~/notes/*/notes.md`; then attendee email domains; then attendee names.
+   `~/notes/customers/*/notes.md`; then attendee email domains; then attendee names.
    First hit wins; nothing → no tag, don't guess.
 5. **Cross-reference.** Items with a matching account tag, plus items whose
    person matches an attendee (catches items tagged to a different account).
