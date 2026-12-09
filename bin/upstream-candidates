@@ -2,8 +2,10 @@
 # upstream-candidates — list commits since the public repo that touch no
 # private path, i.e. the ones that can be cherry-picked to it as they are.
 #
-# Commits already upstream are matched by content (git --cherry-pick), not
-# SHA, so a commit re-signed or re-applied there drops off this list.
+# A commit already upstream is matched by its patch (`git patch-id`), not its
+# SHA: commits are re-signed when they go public, which changes the SHA, and
+# once the public copies are merged back here they're in HEAD's own history,
+# where `git log --cherry-pick` can no longer see them as the other side.
 #
 # Usage:  bin/upstream-candidates [<base>]     (default base: upstream/main)
 # Output: one line per commit, oldest first: "<sha> <subject>". Commits that
@@ -24,7 +26,14 @@ is_private() {
     return 1
 }
 
-git -C "$root" rev-list --reverse --no-merges --cherry-pick --right-only "$base...HEAD" | while read -r sha; do
+patch_id() {  # patch_id <sha>: the commit's content fingerprint
+    git -C "$root" show --no-color "$1" | git patch-id --stable | cut -d' ' -f1
+}
+
+upstream_ids=$(git -C "$root" log --no-merges --format=%H "$base" | while read -r sha; do patch_id "$sha"; done)
+
+git -C "$root" rev-list --reverse --no-merges "$base..HEAD" | while read -r sha; do
+    if grep -qxF "$(patch_id "$sha")" <<<"$upstream_ids"; then continue; fi
     hit=""
     while IFS= read -r p; do
         if is_private "$p"; then hit="$p"; break; fi
