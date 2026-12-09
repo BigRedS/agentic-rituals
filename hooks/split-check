@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# split-check — git pre-commit hook for a private copy of a public repo.
+#
+# Refuses a commit that touches both private and generic paths. A mixed commit
+# can't be cherry-picked to the public repo without hand-splitting it, so the
+# split is enforced at commit time instead of remembered at upstream time.
+# Private paths are listed in conventions/private-paths.
+#
+# Install:  ln -s ../../hooks/split-check .git/hooks/pre-commit
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+list="$root/conventions/private-paths"
+[ -r "$list" ] || exit 0
+
+is_private() {  # is_private <path>: true if it matches a glob in the list
+    local p="$1" g
+    while IFS= read -r g; do
+        case "$g" in ''|'#'*) continue ;; esac
+        # shellcheck disable=SC2053
+        [[ "$p" == $g ]] && return 0
+    done <"$list"
+    return 1
+}
+
+private=(); generic=()
+while IFS= read -r -d '' p; do
+    if is_private "$p"; then private+=("$p"); else generic+=("$p"); fi
+done < <(git diff --cached --name-only -z)
+
+if [ ${#private[@]} -gt 0 ] && [ ${#generic[@]} -gt 0 ]; then
+    echo "split-check: this commit mixes private and generic paths." >&2
+    echo "  private: ${private[*]}" >&2
+    echo "  generic: ${generic[*]}" >&2
+    echo "Commit them separately (git restore --staged <paths>), so the generic" >&2
+    echo "commit can go upstream. Private paths: conventions/private-paths." >&2
+    exit 1
+fi

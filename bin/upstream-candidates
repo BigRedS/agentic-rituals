@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# upstream-candidates — list commits since the public repo that touch no
+# private path, i.e. the ones that can be cherry-picked to it as they are.
+#
+# Usage:  bin/upstream-candidates [<base>]     (default base: upstream/main)
+# Output: one line per commit, oldest first: "<sha> <subject>". Commits that
+#   touch a private path are listed on stderr as "skip", so nothing is missed
+#   silently.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+base="${1:-upstream/main}"
+list="$root/conventions/private-paths"
+
+is_private() {
+    local p="$1" g
+    while IFS= read -r g; do
+        case "$g" in ''|'#'*) continue ;; esac
+        # shellcheck disable=SC2053
+        [[ "$p" == $g ]] && return 0
+    done <"$list"
+    return 1
+}
+
+git -C "$root" rev-list --reverse --no-merges "$base..HEAD" | while read -r sha; do
+    hit=""
+    while IFS= read -r p; do
+        if is_private "$p"; then hit="$p"; break; fi
+    done < <(git -C "$root" diff-tree --no-commit-id --name-only -r "$sha")
+    subject=$(git -C "$root" log -1 --format=%s "$sha")
+    if [ -n "$hit" ]; then echo "skip $sha $subject (touches $hit)" >&2
+    else echo "$sha $subject"; fi
+done
