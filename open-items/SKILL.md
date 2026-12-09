@@ -1,9 +1,10 @@
 ---
 name: open-items
 description: >
-  Sweep Slack (and any meeting source you wire in) for pending action items
-  and write them to ~/notes/open-items.md, grouped by account and tagged with
-  the people involved. Trigger phrases: "refresh open items", "update open
+  Sweep Slack, and the user's open commitments that customer-context keeps
+  in each customer's notes.md, for pending action items and write them to
+  ~/notes/open-items.md, grouped by account and tagged with the people
+  involved. Trigger phrases: "refresh open items", "update open
   items", "what's on my plate today". Reset phrases (overwrite unconditionally,
   losing ticks): "reset open items", "hard refresh open items". Conservative
   by default — under-reports rather than over-reports. Items ticked `[x]`
@@ -11,8 +12,8 @@ description: >
   ages out of the fetch window. Companion skill `daily-priorities` reads the
   file plus the calendar.
 metadata:
-  version: "example"
-  scripts: ../bin/extract-done, ../bin/extract-open, ../bin/slack-candidates
+  version: "3"
+  scripts: ../bin/extract-done, ../bin/extract-open, ../bin/slack-candidates, ../bin/notes-commitments, ../bin/notes-commit
 ---
 
 # Open items
@@ -23,7 +24,7 @@ anchor-based render that preserves ticks, and the rules that stop the model
 from taking shortcuts. Step 2 uses `../bin/slack-candidates`; swap in your own fetcher if your sources differ, the rest holds.
 
 Sweep Slack for anything the user owes a response on, is waiting on, or
-committed to. Write `~/notes/open-items.md`, overwriting each run — but
+committed to, and add the customer commitments `customer-context` has recorded. Write `~/notes/open-items.md`, overwriting each run — but
 preserve any item the user has ticked `[x]`, and carry forward any unticked
 item whose source has aged out of the window. Same source state plus the same
 prior file produces the same file.
@@ -54,6 +55,12 @@ all wrong:
    from fresh fetches.
 5. **Using an MCP tool for the sweep.** Collection goes through the fetcher
    script, always. MCP is for one-off lookups (user ID → name) during shaping.
+6. **Treating every DM the user didn't answer last as owed.** Most are the
+   other person closing the conversation: an answer ("Nope"), an
+   acknowledgement ("all good", "I'll let you know"), an FYI, or a promise
+   to come back to the user. Those are skipped. Only a message that asks the
+   user for something becomes `owed-by-me`. Bots go in the fetcher's
+   `slack-exclude` list, not through classification.
 
 Keep this list. Every entry is something the model actually did; the list is
 the cheapest fix for each.
@@ -67,15 +74,18 @@ run the fetcher — go back and run it.
 
 ## Workflow
 
-Run every script by absolute path (`~/.claude/skills/bin/<script>`), never
-`cd … && ../bin/…`. A scheduled run is headless, and permission rules match
-on command text: the absolute path is allowed, the `cd` form waits on a
-prompt nobody answers.
+Run every script by its full path (`~/.claude/skills/bin/<script>`), never
+`cd … && ../bin/…`, and write intermediate JSON under `~/tmp/rituals/`, never
+`/tmp`. A scheduled run is headless, and permission rules match on command
+text: anything that needs a prompt is refused. `bin/run-ritual` allows exactly
+these scripts and that directory, and tells the run to spell `~` out as the
+full home path, because a `~` in a redirect target doesn't match a rule.
+`slack-candidates` takes several minutes: give it a 10-minute timeout.
 
 ### 1. Extract done state
 
 ```bash
-../bin/extract-done > /tmp/open-items-done.json
+~/.claude/skills/bin/extract-done > ~/tmp/rituals/open-items-done.json
 ```
 
 JSON array of anchors from `[x]` items in the current file. Empty if the
@@ -84,7 +94,7 @@ file is missing.
 ### 1b. Extract still-open items
 
 ```bash
-../bin/extract-open --slack-days 14 > /tmp/open-items-open.json
+~/.claude/skills/bin/extract-open --slack-days 14 > ~/tmp/rituals/open-items-open.json
 ```
 
 One object per unticked item: `{section, anchor, source, block,
@@ -97,7 +107,7 @@ Everything else is `true`. The script decides; don't second-guess per item.
 ### 2. Fetch candidates
 
 ```bash
-../bin/slack-candidates 14 > /tmp/slack-candidates.json
+~/.claude/skills/bin/slack-candidates 14 > ~/tmp/rituals/slack-candidates.json
 ```
 
 `slack-candidates` emits (and any replacement fetcher must emit) two pre-filtered lists and a
@@ -123,9 +133,10 @@ six messages of thread context so classification needs no further calls.
 Three categories, or skip:
 
 - **`owed-by-me`** — someone is blocked on the user. From `inbound_unreplied`:
-  any DM where the last message isn't the user's; any @mention; any thread
-  whose latest inbound is question-shaped. Skip where the user reacted ✅ or
-  👀. Anchor on the inbound ts.
+  any DM where the last message isn't the user's and asks for something or is
+  question-shaped; any @mention that asks for something; any thread whose
+  latest inbound is question-shaped. Skip where the user reacted ✅ or 👀.
+  Anchor on the inbound ts.
 - **`follow-up`** — the user's last message was a holding reply or a
   commitment ("let me check", "I'll send", "on it"). From `outbound_open`.
   Anchor on the user's own ts.
@@ -135,7 +146,36 @@ Three categories, or skip:
 Mixed signals → prefer `owed-by-me`; the newer inbound is sharper. Nothing
 fits cleanly → skip.
 
-### 4. (Optional) meeting actions
+### 4. Customer commitments from notes.md
+
+```bash
+~/.claude/skills/bin/notes-commitments > ~/tmp/rituals/notes-commitments.json
+```
+
+`customer-context` finds the user's commitments in calls, captured email and
+handover docs, which this skill never reads, and keeps them in the
+`## Commitments` table of each customer's `notes.md`, marked **(yours)**. The
+script returns the open ones, with an `anchor` and its own `collected_at`.
+Read them through the script, never by opening `notes.md`.
+
+Classify each as **`commitment`**, or skip:
+
+- Keep rows marked `(yours)` or `(yours to …)`. Skip `(yours?)`: the sweep
+  wasn't sure whose it is, and a wrong owner is a false positive.
+- Skip a row whose status says someone else has taken it on, or that it's
+  waiting on another commitment that isn't the user's.
+- Task line: the commitment in the imperative, without links or the marker.
+  `📅` only when `when` is a date someone agreed.
+- Sub-bullet: `**commitment** · <to whom> · from notes` plus the `link`, then
+  `— <status>`.
+- Anchor: the script's `anchor`, verbatim. The account tag is the item's
+  `account`, which is already a directory slug: no alias matching needed.
+
+A commitment the sweep later records as done is marked Done or leaves
+`notes.md`, so it drops off here without a tick (`extract-open` marks notes
+items `carry_if_absent: false`).
+
+### 4b. (Optional) meeting actions
 
 If you have a meeting source with extracted next steps, add it here with its
 own anchor scheme (`meeting:<id>:<4-hex of sha1(text)>`). Keep a step only
@@ -146,13 +186,14 @@ colleague is theirs. This is where over-reporting creeps in.
 ### 5. Resolve the account tag
 
 Match `channel_name`, then participant email domains, against the
-`## Aliases` section of each `~/notes/<account>/notes.md`. No match →
+`## Aliases` section of each `~/notes/customers/<account>/notes.md`. No match →
 `uncategorised`. **Do not invent tags.** An honest `uncategorised` tells the
 user which account needs an alias.
 
 ### 6. Render
 
-Anchors: `slack:<channel_id>:<ts>`, `meeting:<id>:<hash>`, `manual:<slug>`.
+Anchors: `slack:<channel_id>:<ts>`, `notes:<account>:<hash>`,
+`meeting:<id>:<hash>`, `manual:<slug>`.
 In the done set → `[x]`, else `[ ]`. In the done set but gone from the
 source → drop (no ghost items). Then merge step 1b: anchor also fetched today
 → today's rendering wins; absent and `carry_if_absent: true` → keep the block
@@ -161,18 +202,27 @@ verbatim (recompute the age on Slack items); absent and `false` → drop.
 Write with the Write tool, not `echo`/`printf` (an escaped `\n` once leaked
 into the file). Header and footer timestamps come from one `date` call.
 
+Then commit it, so every run is in the notes history:
+
+```bash
+~/.claude/skills/bin/notes-commit "open-items: <YYYY-MM-DD HH:MM>" open-items.md
+```
+
+`notes-commit` commits only the paths it's given, unsigned, so it never prompts
+for a key and never picks up the user's own uncommitted edits.
+
 ### 7. Terminal summary
 
 ```
 Open items refresh — <YYYY-MM-DD HH:MM>
 
-  Fetched at: <collected_at, verbatim>
-  N total  ·  K owed by me  ·  F follow-up  ·  J owed to me  ·  M meeting actions
+  Fetched at: Slack <collected_at, verbatim>  ·  notes <collected_at, verbatim>
+  N total  ·  K owed by me  ·  F follow-up  ·  J owed to me  ·  C commitments  ·  M meeting actions
   Accounts touched: <a>, <b> (+ <n> uncategorised)
   Done items preserved: <d>  (or "0 (reset)")
   Carried forward: <c>  ·  dropped as resolved: <r>
 
-  File: ~/notes/open-items.md
+  File: ~/notes/open-items.md  ·  <notes-commit output line>
 ```
 
 ## Output format
@@ -184,7 +234,8 @@ See `examples/sample/open-items.md`. Rules:
   on the indented sub-bullet; the anchor comment last. Obsidian Tasks shows
   only the checkbox line, so metadata on it hides the task.
 - Sections alphabetical by tag; `uncategorised` last; within a section order
-  by type (`owed-by-me` → `follow-up` → `owed-to-me` → `action`) then age.
+  by type (`owed-by-me` → `follow-up` → `owed-to-me` → `commitment` →
+  `action`) then age.
 - Age: `3h` under a day, `2d` under a week, `3w` beyond.
 - Hand-added items need a `<!-- manual:<slug> -->` anchor to survive; an item
   with no anchor is dropped next run. Never invent `manual:` items.
@@ -192,5 +243,6 @@ See `examples/sample/open-items.md`. Rules:
 
 ## What this skill does NOT do
 
-Doesn't reply, react, or post. Doesn't edit `notes.md`. Doesn't decide what
+Doesn't reply, react, or post. Doesn't edit `notes.md` or `pulse.md`, and commits only
+`open-items.md`. Doesn't decide what
 to do with each item — that's `daily-priorities`.
