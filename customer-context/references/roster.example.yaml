@@ -1,0 +1,17 @@
+# Manual additions to the customer-context roster, kept at ~/notes/customers/roster.yaml.
+# The roster is every CRM account where you hold a role, plus `add`, minus `exclude`.
+
+add:
+  # An account the CRM doesn't list you on yet, e.g. during a handover.
+  - name: Acme Corp
+    reason: handover from a colleague, meeting 2027-01-15
+    # Drop this entry once the CRM names you on the account.
+    until: salesforce-updated
+  # An account you follow without a role on it.
+  - name: Globex
+    reason: covering for a colleague's leave
+    until: 2027-03-31
+
+exclude:
+  - name: Initech
+    reason: prospect; nothing to track until it closes
