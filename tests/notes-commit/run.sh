@@ -8,7 +8,7 @@ NC="${NC:-$here/../../bin/notes-commit}"
 repo=$(mktemp -d)
 trap 'rm -rf "$repo"' EXIT
 git -C "$repo" init -q
-git -C "$repo" config user.name test; git -C "$repo" config user.email test@example.com
+git -C "$repo" config user.name test; git -C "$repo" config user.email test@localhost
 git -C "$repo" config commit.gpgsign true
 git -C "$repo" config gpg.format ssh
 git -C "$repo" config user.signingkey /nonexistent/key.pub
