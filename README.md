@@ -26,7 +26,7 @@ So the aim here is to use the agent to maintain my todo list, and all I have to 
 
 This is based on three skills, each run at particular times:
 
-**`open-items`** runs automatically at 06:30 in the morning, in the background. It reads the last 14 days of slack and the last 7 days of recorded meetings, classifies
+**`open-items`** runs automatically at 06:30 in the morning, in the background. It reads the last 14 days of slack, classifies
 each candidate item into one of three categories (someone is blocked on me; I said I'd do something; I asked and nobody answered), tags each with an
 account, and writes `~/notes/open-items.md`. It overwrites the file every run, but ticked items stay ticked and items whose source has aged out of the
 window are carried forward until ticked. It also picks up the commitments of mine that `customer-context` has found in each customer's notes, so a
