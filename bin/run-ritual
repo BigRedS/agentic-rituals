@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# run-ritual — run one ritual skill headless, for launchd.
+#
+# A headless `claude -p` run refuses anything that needs a permission prompt,
+# so each job lists exactly the tools, scripts and files it may use. The list
+# lives here, per job, rather than in settings.json, so interactive sessions
+# keep their prompts. Rules learned the hard way (Claude Code 2.1):
+#   - write rules are Edit(...), which also covers Write; Write(...) rules are
+#     ignored. `~/` and `//abs/path` both work in them.
+#   - a shell redirect counts as a write: its target needs an Edit rule, the
+#     directory must be added with --add-dir, and the path must be spelled out
+#     in full: a `~` or `$HOME` in a redirect target is refused.
+#   - Bash rules match the command text, so scripts are called by full path.
+#
+# Usage:  bin/run-ritual <job>      (jobs: open-items)
+# Log:    ~/Library/Logs/agentic-rituals/<job>.log, appended per run.
+# Auth:   ~/.config/agentic-rituals/claude-oauth-token (from `claude setup-token`, mode 600)
+
+set -uo pipefail
+
+job="${1:-}"
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
+BIN="$HOME/.claude/skills/bin"
+TMP="$HOME/tmp/rituals"
+NOTES="$HOME/notes"
+LOG_DIR="$HOME/Library/Logs/agentic-rituals"
+mkdir -p "$TMP" "$LOG_DIR"
+
+# A launchd job can't refresh the interactive login ("OAuth session expired
+# and could not be refreshed"), so it uses a long-lived token from
+# `claude setup-token`, kept in a file only the user can read. It's read here,
+# not put in the plist, so it never appears in a process list or launchctl print.
+TOKEN_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/agentic-rituals/claude-oauth-token"
+if [ -r "$TOKEN_FILE" ]; then
+    CLAUDE_CODE_OAUTH_TOKEN=$(tr -d '[:space:]' <"$TOKEN_FILE")
+    export CLAUDE_CODE_OAUTH_TOKEN
+fi
+
+paths_note="This is an unattended run: nobody can answer a permission prompt, so anything not \
+allowed fails. Write every path in full: $HOME instead of ~ (including in redirect targets), \
+scripts as $BIN/<script>, and intermediate files under $TMP/ instead of /tmp. Give long-running \
+scripts a 10-minute Bash timeout. Don't ask questions; finish the skill and print its terminal summary."
+
+case "$job" in
+    open-items)
+        prompt="Run the open-items skill."
+        allowed=(
+            "Skill(open-items)"
+            "Bash($BIN/extract-done:*)"
+            "Bash($BIN/extract-open:*)"
+            "Bash($BIN/slack-candidates:*)"
+            "Bash($BIN/notes-commitments:*)"
+            "Bash($BIN/notes-commit:*)"
+            "Bash(date:*)"
+            "Bash(jq:*)"
+            "Read(/$TMP/**)"
+            "Read(/$NOTES/**)"
+            "Edit(/$TMP/**)"
+            "Edit(/$NOTES/open-items.md)"
+            "mcp__claude_ai_Slack__slack_read_user_profile"
+            "mcp__claude_ai_Slack__slack_search_users"
+        )
+        ;;
+    *)
+        echo "usage: run-ritual <job>   (jobs: open-items)" >&2
+        exit 2
+        ;;
+esac
+
+log="$LOG_DIR/$job.log"
+cd "$NOTES" || exit 1
+{
+    echo "=== $job start $(date '+%Y-%m-%d %H:%M:%S %Z')"
+    claude -p "$prompt" \
+        --add-dir "$TMP" \
+        --allowedTools "${allowed[@]}" \
+        --append-system-prompt "$paths_note" \
+        --output-format text
+    status=$?
+    echo "=== $job end $(date '+%Y-%m-%d %H:%M:%S %Z') exit $status"
+    exit $status
+} >>"$log" 2>&1

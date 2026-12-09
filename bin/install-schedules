@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# install-schedules — install every launchd/<job>.plist.template as a launchd
+# agent for this user, and (re)load it. macOS only.
+#
+# Templates carry @REPO@ and @HOME@ rather than real paths, so the same file
+# works for anyone's checkout. The generated plist goes to
+# ~/Library/LaunchAgents/local.rituals.<job>.plist; an existing one is
+# replaced, and the job reloaded, so this is safe to rerun after editing a
+# template. Headless runs need a token first: see bin/run-ritual.
+#
+# Usage:  bin/install-schedules [--dry-run]
+set -euo pipefail
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+DEST="$HOME/Library/LaunchAgents"
+DRY="${1:-}"
+mkdir -p "$DEST" "$HOME/Library/Logs/agentic-rituals"
+for t in "$REPO"/launchd/*.plist.template; do
+    [ -e "$t" ] || continue
+    job=$(basename "$t" .plist.template)
+    label="local.rituals.$job"
+    out="$DEST/$label.plist"
+    echo "  $label  →  $out"
+    [ "$DRY" = "--dry-run" ] && continue
+    # Reloading a job kills a run in progress, so leave a running job alone.
+    if launchctl print "gui/$(id -u)/$label" 2>/dev/null | grep -q "state = running"; then
+        echo "    skipped: $label is running now; rerun when it has finished" >&2
+        continue
+    fi
+    sed -e "s#@REPO@#$REPO#g" -e "s#@HOME@#$HOME#g" "$t" >"$out"
+    plutil -lint -s "$out"
+    launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$out"
+done
